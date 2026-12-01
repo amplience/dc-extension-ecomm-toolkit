@@ -6,15 +6,16 @@ In order to have this extension point to your Commercetools instance you need sp
 
 Full details can be seen in the `dc-integration-middleware` project [here](https://github.com/amplience/dc-integration-middleware/blob/main/docs/vendor/commerce/commercetools.md)
 
-## Storing SKUs and slugs instead of IDs
+## Storing SKUs, slugs and keys instead of IDs
 
-By default the extension stores commercetools IDs. Two optional installation parameters, beside `vendor` (or inside `codec_params`), store readable identifiers instead:
+By default the extension stores commercetools IDs. Three optional installation parameters, beside `vendor` (or inside `codec_params`), store readable identifiers instead:
 
 ```json
 {
     "vendor": "commercetools",
     "productIdentifier": "sku",
     "categoryIdentifier": "slug",
+    "customerGroupIdentifier": "key",
     ...
 }
 ```
@@ -23,6 +24,7 @@ By default the extension stores commercetools IDs. Two optional installation par
 | -------------------- | ------------------------- | --------------------------------------------------------------- |
 | `productIdentifier`  | `id` (default), `sku`     | The commercetools product ID, or the SKU of the selected variant |
 | `categoryIdentifier` | `id` (default), `slug`    | The commercetools category ID, or its slug in the codec's `language` |
+| `customerGroupIdentifier` | `id` (default), `key` | The commercetools customer group ID, or its key |
 
 Existing content is unaffected unless a parameter is set, but values already saved as IDs will not be found once it is, so pick them again. Any other value is rejected when the extension loads.
 
@@ -37,3 +39,7 @@ With `productIdentifier: "sku"`, the picker stores and looks up SKUs for every i
 ### Categories by slug
 
 With `categoryIdentifier: "slug"`, category fields (`data: "category"`, in every `view`) store the slug in place of the ID, including the `id` of an `object` value. Browsing products by category in the product picker is unchanged. `categoryIdentifier` is read the same way for every vendor, since every codec gives its categories a slug.
+
+### Customer groups by key
+
+With `customerGroupIdentifier: "key"`, customer-group fields (`data: "segment"`, in every `view`) store each group's key in place of its ID, including the `id` of an `object` value. Groups with no key are not offered by the picker, because there would be nothing to store. The token needs the `view_customer_groups` scope, as for IDs.
