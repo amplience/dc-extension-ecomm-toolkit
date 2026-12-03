@@ -15,7 +15,14 @@ import {
     Skeleton
 } from '@mui/material'
 import DeleteIcon from '@mui/icons-material/Delete'
+import EditIcon from '@mui/icons-material/Edit'
 import styled from '@emotion/styled'
+import type { IdentifierConfig } from '../../lib/models/extensionParams'
+import { resolveIdentifierConfig } from '../../lib/productIdentifier'
+import type {
+    IdentifiedProduct,
+    SelectedProduct
+} from '../../lib/models/treeItemData'
 
 const StyledItem = styled(Box)`
     cursor: pointer;
@@ -82,17 +89,21 @@ const StyledItem = styled(Box)`
 const dragType = 'StyledItem'
 
 interface ProductTileProps {
-    product: any
+    product: IdentifiedProduct & {
+        selectedVariant?: IdentifiedProduct['variants'][number]
+    }
     size: number
     dataType: string
-    selectProduct?: Function
-    removeProduct?: Function
-    updateCard?: Function
+    identifier?: IdentifierConfig
+    selectProduct?: (product: IdentifiedProduct) => void
+    removeProduct?: (product: SelectedProduct) => void
+    updateCard?: (product: SelectedProduct) => void
 }
 
 const ProductTile = ({
     product,
     size,
+    identifier,
     selectProduct = undefined,
     removeProduct = undefined,
     updateCard = undefined
@@ -101,10 +112,15 @@ const ProductTile = ({
         product.selectedVariant ? product.selectedVariant : product.variants[0]
     )
     const [showSelectVariant, setShowSelectVariant] = useState(false)
-    const [selectedIndex, setSelectedIndex] = React.useState(0)
+    const [selectedIndex, setSelectedIndex] = React.useState(() =>
+        product.variants.findIndex(
+            item => item.id === product.selectedVariant?.id
+        )
+    )
     const ref = useRef(null)
     const [imageLoaded, setImageLoaded] = useState(false)
     const [imgUrl, setImgUrl] = useState((variant.images && variant.images[0] && variant.images[0].url) || null)
+    const identifierConfig = resolveIdentifierConfig(identifier)
 
     const handleClick = () => {
         if (selectProduct !== undefined) {
@@ -121,6 +137,9 @@ const ProductTile = ({
             ? product.selectedVariant
             : product.variants[0]
         setVariant(vari)
+        setSelectedIndex(product.variants.findIndex(
+            item => item.id === vari.id
+        ))
         if (vari.images && vari.images[0] && imgUrl !== vari.images[0].url) {
             setImageLoaded(false)
             setImgUrl(vari.images[0].url)
@@ -131,7 +150,7 @@ const ProductTile = ({
         setVariant(variant)
         setSelectedIndex(index)
         product.selectedVariant = variant
-        if (updateCard !== undefined) updateCard(product)
+        if (updateCard !== undefined) updateCard(product as SelectedProduct)
     }
 
     const actions = () => {
@@ -146,18 +165,15 @@ const ProductTile = ({
                     >
                         <DeleteIcon fontSize='inherit' />
                     </IconButton>
-                    {/* TODO - revisit selecting product variants*/}
-                    {/* {dataType === 'object' || dataType === 'objects' ? 
+                    {product.variants.length > 1 && (
                         <IconButton
                             onClick={edit}
-                            aria-label="delete"
-                            size="small"
+                            aria-label='select variant'
+                            size='small'
                         >
                             <EditIcon fontSize='inherit' />
                         </IconButton>
-                        : 
-                        <></>
-                    } */}
+                    )}
                 </div>
             )
         }
@@ -173,7 +189,7 @@ const ProductTile = ({
 
     const removeClick = () => {
         if (removeProduct !== undefined) {
-            removeProduct(product)
+            removeProduct(product as SelectedProduct)
         }
     }
 
@@ -203,7 +219,8 @@ const ProductTile = ({
                                     />
                                 </ListItemAvatar>
                                 <ListItemText
-                                    primary={variant.sku}
+                                    primary={variant.key || variant.sku}
+                                    secondary={variant.key && variant.sku ? variant.sku : undefined}
                                 ></ListItemText>
                             </ListItemButton>
                         )
@@ -243,7 +260,9 @@ const ProductTile = ({
                             fontStyle={'italic'}
                             fontSize={'11px'}
                         >
-                            ({product.id})
+                            ({identifierConfig.value === 'variant'
+                                ? variant[identifierConfig.variant]
+                                : product[identifierConfig.product]})
                         </Typography>
                     </div>
                 </ImageListItem>

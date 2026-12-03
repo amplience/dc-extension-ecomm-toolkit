@@ -4,28 +4,37 @@ import {Card} from "./Card";
 import update from "immutability-helper"
 import {DndProvider} from "react-dnd";
 import {HTML5Backend} from "react-dnd-html5-backend"
+import type { IdentifierConfig } from '../../lib/models/extensionParams'
+import type { SelectedProduct } from '../../lib/models/treeItemData'
 
-export interface Item {
-    id: number
-    product: any
-}
-
-const SortableList = ({ selectedProducts, updateSelected, removeProduct, dataType }) => {
+const SortableList = ({
+    selectedProducts,
+    updateSelected,
+    removeProduct,
+    dataType,
+    identifier
+}: {
+    selectedProducts: SelectedProduct[]
+    updateSelected: (products: SelectedProduct[]) => void
+    removeProduct: (product: SelectedProduct) => void
+    dataType: string
+    identifier?: IdentifierConfig
+}) => {
 
     const [cards, setCards] = useState(selectedProducts)
 
     const moveCard = useCallback((dragIndex: number, hoverIndex: number) => {
-        setCards((prevCards: Item[]) =>
+        setCards((prevCards: SelectedProduct[]) =>
             update(prevCards, {
                 $splice: [
                     [dragIndex, 1],
-                    [hoverIndex, 0, prevCards[dragIndex] as Item],
+                    [hoverIndex, 0, prevCards[dragIndex]],
                 ],
             }),
         )
     }, [])
 
-    const updateCard = (product: any) => {
+    const updateCard = (product: SelectedProduct) => {
         const p = cards.find(prod => prod.id === product.id)
         if(p){
             p.selectedVariant = product.selectedVariant
@@ -51,13 +60,14 @@ const SortableList = ({ selectedProducts, updateSelected, removeProduct, dataTyp
                         gap={10}
                     >
                         <DndProvider backend={HTML5Backend}>
-                        {cards.map((product: any, index: number) => {
+                        {cards.map((product: SelectedProduct, index: number) => {
                             return (
                                 <Card
                                     key={product.id}
                                     index={index}
                                     id={product.id}
                                     product={product}
+                                    identifier={identifier}
                                     moveCard={moveCard}
                                     removeProduct={removeProduct}
                                     updateCard={updateCard}
