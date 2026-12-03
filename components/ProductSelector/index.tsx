@@ -23,8 +23,19 @@ import SortableList from '../SortableList'
 import { AmpSDKProps } from '../../lib/models/treeItemData'
 import { isEqual } from 'lodash'
 
-import { PageCache, Product } from '@amplience/dc-integration-middleware'
+import { PageCache } from '@amplience/dc-integration-middleware'
+import type { Product } from '@amplience/dc-integration-middleware'
 import { Utils } from '../../lib/util'
+import type {
+    IdentifiedProduct,
+    SelectedProduct
+} from '../../lib/models/treeItemData'
+import {
+    getProductIdentifier,
+    getProductValue,
+    getVariantIdentifier,
+    resolveIdentifierConfig
+} from '../../lib/productIdentifier'
 
 interface TabPanelProps {
     children?: React.ReactNode
@@ -83,9 +94,9 @@ const ProductSelector: React.FC<AmpSDKProps> = ({ ampSDK }) => {
     const [showAlert, setShowAlert] = useState(false)
     const [alertMessage, setAlertMessage] = useState('')
     const [pageCache, setPageCache] = useState<PageCache<Product> | undefined>()
-    const [results, setResults] = useState([])
+    const [results, setResults] = useState<IdentifiedProduct[]>([])
     const [lastValue, setLastValue] = useState()
-    const [selectedProducts, setSelectedProducts] = useState([])
+    const [selectedProducts, setSelectedProducts] = useState<SelectedProduct[]>([])
     const keywordInput = useRef(null)
     const container = useRef(null)
     const [height, setHeight] = useState(200)
@@ -156,7 +167,8 @@ const ProductSelector: React.FC<AmpSDKProps> = ({ ampSDK }) => {
         if (category !== '') {
             try {
                 const cache = new PageCache<Product>(ampSDK.commerceApi.getProducts.bind(ampSDK.commerceApi), {
-                    category
+                    category,
+                    identifier: ampSDK.identifier
                 } as any, itemsPerPage)
 
                 setPageWithCache(cache, 1)
@@ -171,7 +183,8 @@ const ProductSelector: React.FC<AmpSDKProps> = ({ ampSDK }) => {
         if (keywordInput.current.value !== '') {
             try {
                 const cache = new PageCache<Product>(ampSDK.commerceApi.getProducts.bind(ampSDK.commerceApi), {
-                    keyword: keywordInput.current.value
+                    keyword: keywordInput.current.value,
+                    identifier: ampSDK.identifier
                 } as any, itemsPerPage)
 
                 setPageWithCache(cache, 1);
@@ -197,7 +210,7 @@ const ProductSelector: React.FC<AmpSDKProps> = ({ ampSDK }) => {
         setKeyword(event.target.value)
     }
 
-    const selectProduct = (product: any) => {
+    const selectProduct = (product: IdentifiedProduct) => {
         if (
             (ampSDK?.type === 'objects' || ampSDK?.type === 'strings') &&
             ampSDK.maxItems &&
@@ -209,17 +222,21 @@ const ProductSelector: React.FC<AmpSDKProps> = ({ ampSDK }) => {
             setShowAlert(true)
         } else {
             // TODO: [NOVADEV-980] Update UX to validate if user wants to add variants of a master
-            const match = selectedProducts.find(
-                (p) => {
-                    // if there is a sku
-                    if(  p.selectedVariant.sku ){
-                        return p.selectedVariant.sku === product.variants[0].sku
-                    } else {
-                        // The is no sku so use the ID to match
-                        return p.selectedVariant.id === product.variants[0].id
-                    }
-                }
-            )
+            const selectedValue = {
+                ...product,
+                deleteKey: selectedProducts.length,
+                selectedVariant: product.variants[0]
+            } as SelectedProduct
+            let match = false
+            try {
+                match = selectedProducts.some(selectedProduct =>
+                    getProductValue(selectedProduct, ampSDK.identifier) ===
+                    getProductValue(selectedValue, ampSDK.identifier)
+                )
+            } catch (error) {
+                showError(error)
+                return
+            }
             if (match) {
                 setAlertMessage("You've already selected this item")
                 setShowAlert(true)
@@ -245,7 +262,7 @@ const ProductSelector: React.FC<AmpSDKProps> = ({ ampSDK }) => {
         }
     }
 
-    const removeProduct = (productTile: any) => {
+    const removeProduct = (productTile: SelectedProduct) => {
         setSelectedProducts(
             selectedProducts.filter(
                 (p) => p.deleteKey !== productTile.deleteKey
@@ -265,38 +282,54 @@ const ProductSelector: React.FC<AmpSDKProps> = ({ ampSDK }) => {
             }
 
             if (selectedProducts.length) {
-                let result
-                switch (ampSDK?.type) {
-                    case 'string':
-                        const formStr = selectedProducts.map((prod) => prod.id)
-                        result = formStr[0]
-                        break
-                    case 'strings':
-                        const formStrs = selectedProducts.map((prod) => prod.id)
-                        result = formStrs
-                        break
-                    case 'object':
-                        const formVal = {
-                            id: selectedProducts[0].id,
-                            variant: selectedProducts[0].selectedVariant?.sku
-                        }
-                        result = formVal
-                        break
-                    case 'objects':
-                        const formVals = selectedProducts.map((prod) => ({
-                            id: prod.id,
-                            variant: prod.selectedVariant?.sku
-                        }))
-                        result = formVals
-                        break
+                try {
+                    let result
+                    switch (ampSDK?.type) {
+                        case 'string':
+                            result = getProductValue(
+                                selectedProducts[0],
+                                ampSDK.identifier
+                            )
+                            break
+                        case 'strings':
+                            result = selectedProducts.map(product =>
+                                getProductValue(product, ampSDK.identifier)
+                            )
+                            break
+                        case 'object':
+                            result = {
+                                id: getProductIdentifier(
+                                    selectedProducts[0],
+                                    ampSDK.identifier
+                                ),
+                                variant: getVariantIdentifier(
+                                    selectedProducts[0],
+                                    ampSDK.identifier
+                                )
+                            }
+                            break
+                        case 'objects':
+                            result = selectedProducts.map(product => ({
+                                id: getProductIdentifier(
+                                    product,
+                                    ampSDK.identifier
+                                ),
+                                variant: getVariantIdentifier(
+                                    product,
+                                    ampSDK.identifier
+                                )
+                            }))
+                            break
+                        default:
+                            break
+                    }
 
-                    default:
-                        break
-                }
-
-                if (!isEqual(lastValue, result)) {
-                    ampSDK.setValue(result)
-                    setLastValue(result)
+                    if (!isEqual(lastValue, result)) {
+                        ampSDK.setValue(result)
+                        setLastValue(result)
+                    }
+                } catch (error) {
+                    showError(error)
                 }
             } else if (lastValue != null) {
                 ampSDK.clearValue()
@@ -335,61 +368,98 @@ const ProductSelector: React.FC<AmpSDKProps> = ({ ampSDK }) => {
     // Whenever selectedProducts list changes, save to dc form
     useEffect(() => {
         updateSelected(selectedProducts)
-    }, [selectedProducts])
+    }, [selectedProducts, updateSelected])
 
     // Process values stored in the dc form to put into selecteProducts
     useEffect(() => {
-        const getProducts = async (ids) => {
-            if (ids === '' || ids == null) { 
+        const getProducts = async (
+            identifiers: string
+        ): Promise<IdentifiedProduct[]> => {
+            if (identifiers === '') {
                 return []
             }
             try { 
-                const p = await ampSDK.commerceApi.getProducts({
-                    productIds: ids
-                })
-                return p.filter((item: any) => item !== null)
+                const request = {
+                    productIds: identifiers,
+                    identifier: ampSDK.identifier
+                }
+                const products = await ampSDK.commerceApi.getProducts(request)
+                return products.filter((product: IdentifiedProduct | null) =>
+                    product !== null
+                ) as IdentifiedProduct[]
             } catch(e) {
                 showError(e)
                 return []
             }
         }
-        // form comma-delim ID string
         if (storedValue != undefined) {
-            let Ids: string
+            let identifiers = ''
             switch (ampSDK?.type) {
                 case 'string':
-                    Ids = ampSDK.isEnforced()
+                    identifiers = ampSDK.isEnforced()
                         ? storedValue.split('/').pop()
                         : storedValue
                     break
                 case 'strings':
-                    Ids = storedValue.join(',')
+                    identifiers = storedValue.join(',')
                     break
                 case 'object':
-                    Ids = storedValue.id
+                    identifiers = storedValue.id
                     break
                 case 'objects':
-                    Ids = storedValue.map((prod: any) => prod.id).join(',')
+                    identifiers = storedValue
+                        .map((product: { id: string }) => product.id)
+                        .join(',')
                     break
                 default:
                     break
             }
             setLoading(true)
-            getProducts(Ids).then((res) => {
+            getProducts(identifiers).then((products) => {
                 setLoading(false)
-                let prod = res.map((item: any, index: number) => {
-                    const selVar = item.variants.find(
-                        (v: any) => v.id === storedValue.variant
+                const identifier = resolveIdentifierConfig(ampSDK.identifier)
+                const usesCustomIdentifier =
+                    identifier.value !== 'product' ||
+                    identifier.product !== 'id' ||
+                    identifier.variant !== 'sku'
+                if (
+                    usesCustomIdentifier &&
+                    products.length < identifiers.split(',').filter(Boolean).length
+                ) {
+                    showError(new Error(
+                        'One or more saved products could not be found using the configured identifier.'
+                    ))
+                }
+                const selected = products.map((product, index) => {
+                    const storedIdentifiers = Array.isArray(storedValue)
+                        ? storedValue.map((value: any) => value?.id || value)
+                        : [
+                            typeof storedValue === 'string' &&
+                            ampSDK.isEnforced()
+                                ? storedValue.split('/').pop()
+                                : storedValue?.id || storedValue
+                        ]
+                    const storedIdentifier = storedIdentifiers[index]
+                    const storedVariant = storedValue?.variant ||
+                        storedValue?.[index]?.variant
+                    const selectedVariant = product.variants.find(
+                        variant =>
+                            variant[identifier.variant] === storedVariant ||
+                            (identifier.value === 'variant' &&
+                                variant[identifier.variant] === storedIdentifier) ||
+                            variant.id === storedVariant ||
+                            variant.key === storedVariant ||
+                            variant.sku === storedVariant
                     )
                     return {
-                        ...item,
+                        ...product,
                         deleteKey: index,
                         selectedVariant:
-                            selVar !== undefined ? selVar : item.variants[0]
+                            selectedVariant || product.variants[0]
                     }
                 })
 
-                setSelectedProducts(prod)
+                setSelectedProducts(selected)
             })
         } else {
             setLoading(false)
@@ -429,6 +499,7 @@ const ProductSelector: React.FC<AmpSDKProps> = ({ ampSDK }) => {
                     <SortableList
                         selectedProducts={selectedProducts}
                         dataType={ampSDK?.type}
+                        identifier={ampSDK.identifier}
                         updateSelected={updateSelected}
                         removeProduct={removeProduct}
                     />
@@ -549,6 +620,7 @@ const ProductSelector: React.FC<AmpSDKProps> = ({ ampSDK }) => {
                                                 product.id
                                             }
                                             dataType={ampSDK?.type}
+                                            identifier={ampSDK.identifier}
                                             size={140}
                                             product={product}
                                             selectProduct={selectProduct}

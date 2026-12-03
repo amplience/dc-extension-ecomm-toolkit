@@ -5,6 +5,8 @@ import { useDrag, useDrop } from 'react-dnd'
 
 import { ItemTypes } from './ItemTypes'
 import ProductTile from '../ProductTile'
+import type { IdentifierConfig } from '../../lib/models/extensionParams'
+import type { SelectedProduct } from '../../lib/models/treeItemData'
 
 const style = {
     marginBottom: '.5rem',
@@ -15,12 +17,13 @@ const style = {
 export interface CardProps {
     id: any
     index: number
-    product: any
+    product: SelectedProduct
     size: number
     dataType: string
+    identifier?: IdentifierConfig
     moveCard: (dragIndex: number, hoverIndex: number) => void
-    removeProduct: (product: any) => void
-    updateCard: (product: any) => void
+    removeProduct: (product: SelectedProduct) => void
+    updateCard: (product: SelectedProduct) => void
 }
 
 interface DragItem {
@@ -35,6 +38,7 @@ export const Card: FC<CardProps> = ({
     index,
     size,
     dataType,
+    identifier,
     moveCard,
     removeProduct,
     updateCard
@@ -127,6 +131,7 @@ export const Card: FC<CardProps> = ({
                 updateCard={updateCard}
                 size={size}
                 dataType={dataType}
+                identifier={identifier}
             />
         </div>
     )
